@@ -393,22 +393,21 @@ r.amount||
 0
 );
 
-// "Saldo actual" del resumen debe coincidir con lo que muestra la columna
-// "Saldo" del último recibo en la tabla de abajo (r.snapshot?.saldo) — si
-// no, el mismo documento muestra dos saldos distintos. Solo se recae al
-// cálculo en vivo si aún no hay recibos, o el último no tiene snapshot
-// (recibo muy antiguo).
-const ultimoRecibo=
-receipts[receipts.length-1];
-
+// El saldo actual SIEMPRE se calcula en vivo: total de hoy - lo pagado.
+// Antes se copiaba el saldo guardado en el último recibo, pero esa foto
+// queda vieja si el evento cambió después, o si el recibo se movió desde
+// otra reserva (ej. de una cotización) — y el PDF mostraba un saldo falso.
+// La columna "Saldo" del último recibo usa este mismo valor, para que el
+// documento no muestre dos saldos distintos.
 const saldo=
-ultimoRecibo?.snapshot?.saldo!=null
-?Number(ultimoRecibo.snapshot.saldo)
-:Math.max(
+Math.max(
 0,
 totalActual-
 pagado
 );
+
+const idxUltimo=
+receipts.length-1;
 
 title(doc,'RESUMEN',y);
 
@@ -713,7 +712,7 @@ y
 
 y+=14;
 
-receipts.forEach(r=>{
+receipts.forEach((r,idx)=>{
 
 const alto=28;
 
@@ -787,8 +786,12 @@ y+10
 
 doc.text(
 money(
+idx===idxUltimo
+?saldo
+:(
 r.snapshot?.saldo||
 0
+)
 ),
 450,
 y+10
@@ -808,27 +811,39 @@ i<receipts.length;
 i++
 ){
 
-const anterior=
-Number(
-receipts[
-i-1
-]
+// El último recibo se compara contra el total de HOY (no contra su foto
+// guardada, que puede estar vieja o venir de otra reserva).
+const efectivo=
+(k)=>
+k===idxUltimo
+?{
+total:totalActual,
+productos:utensilios.map(u=>({
+nombre:u.nombre,
+cantidad:u.cantidad
+}))
+}
+:{
+total:Number(
+receipts[k]
 ?.snapshot
 ?.total
 ||
 0
-);
+),
+productos:
+receipts[k]
+?.snapshot
+?.productos
+||
+[]
+};
+
+const anterior=
+efectivo(i-1).total;
 
 const actual=
-Number(
-receipts[
-i
-]
-?.snapshot
-?.total
-||
-0
-);
+efectivo(i).total;
 
 const cambio=
 actual-
@@ -839,22 +854,10 @@ cambio!==0
 ){
 
 const anteriorItems=
-receipts[
-i-1
-]
-?.snapshot
-?.productos
-||
-[];
+efectivo(i-1).productos;
 
 const actualItems=
-receipts[
-i
-]
-?.snapshot
-?.productos
-||
-[];
+efectivo(i).productos;
 
 const anteriores=
 new Map(
