@@ -53,6 +53,12 @@ router.post('/receipts', requireStaff, async (req, res) => {
     const totals = await getTotals(orderId);
     if (!totals) return res.status(404).json({ error: 'Reserva no encontrada' });
 
+    // Una cotización no cobra: el recibo quedaba ligado a la cotización y no
+    // al evento. Primero hay que convertirla en evento.
+    if (String(totals.reserva.tipoReserva || '').toLowerCase().trim() === 'cotizacion') {
+      return res.status(409).json({ error: 'No se pueden generar recibos en una cotización. Primero conviértela en evento.' });
+    }
+
     const esPagoUSD = currencyOriginal === 'USD';
     const toleranciaBackend = esPagoUSD ? 1.0 : 0.01;
     if (Number(amount) > totals.remaining + toleranciaBackend) {

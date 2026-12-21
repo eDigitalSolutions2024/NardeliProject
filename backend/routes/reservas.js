@@ -1931,6 +1931,45 @@ router.get('/:id/utensilios', async (req, res) => {
   res.json(r.utensilios || []);
 });
 
+// Quita UN artículo de la reserva (elimina ese renglón del arreglo, no solo
+// pone su cantidad en 0). No pide contraseña de administrador — quitar un
+// artículo no es tan sensible como cambiarle el precio, y el sistema web ya
+// permite lo mismo sin contraseña (el botón "Quitar" del resumen de
+// selección). Solo toca ESTA reserva; nunca el catálogo de Inventario.
+router.delete('/:id/utensilios/:lineId', soloEditaSusCotizaciones, async (req, res) => {
+  try {
+    const { id, lineId } = req.params;
+    if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(lineId)) {
+      return res.status(400).json({ msg: 'ID inválido' });
+    }
+
+    const previa = await Reserva.findById(id).select('utensilios').lean();
+    if (!previa) return res.status(404).json({ msg: 'Reserva no encontrada' });
+    const linea = (previa.utensilios || []).find((u) => String(u._id) === String(lineId));
+    if (!linea) return res.status(404).json({ msg: 'Línea no encontrada' });
+
+    const r = await Reserva.findByIdAndUpdate(
+      id,
+      { $pull: { utensilios: { _id: lineId } } },
+      { new: true }
+    ).select('utensilios');
+
+    const quien = quienDe(req);
+    await registrarCambio(id, {
+      tipo: 'producto',
+      accion: 'remove',
+      producto: { id: String(linea.itemId || lineId), nombre: linea.nombre || '' },
+      cantidadAntes: Number(linea.cantidad || 0),
+      cantidadDespues: 0,
+    }, quien);
+
+    res.json(r.utensilios);
+  } catch (e) {
+    console.error(e);
+    res.status(400).json({ msg: 'Error al quitar el artículo' });
+  }
+});
+
 // Cambiar el precio de un artículo en una reserva: lo puede hacer personal y cotizador (este último solo en sus
 // cotizaciones), pero SIEMPRE con la contraseña de administrador. Todo intento queda en la bitácora.
 router.patch('/:id/utensilios/:itemId/precio', requireEditarReserva, soloEditaSusCotizaciones, async (req, res) => {

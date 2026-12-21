@@ -1045,6 +1045,11 @@ const actualizarReserva = async () => {
     return;
   }
 
+  if (String(reservaData.tipoReserva || '').toLowerCase().trim() === 'cotizacion') {
+    aviso('No se pueden generar recibos en una cotización. Primero conviértela en evento.', 'warning');
+    return;
+  }
+
   // Cargar tipo de cambio global primero
   let globalTC = null;
   try {
